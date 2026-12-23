@@ -1,14 +1,17 @@
+#define OffcutVersion "0.1.3"
+
 [Setup]
 SetupIconFile=Offcut.ico
 AppId=OffcutPlaytest
 AppName=Offcut
-AppVersion=0.1.5
+AppVersion={#OffcutVersion}
+VersionInfoVersion={#OffcutVersion}.0
 ChangesAssociations=yes
 DefaultDirName={localappdata}\Programs\Offcut
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 OutputDir=..\dist
-OutputBaseFilename=Offcut-Setup-0.1.5-x64
+OutputBaseFilename=Offcut-Setup-{#OffcutVersion}-x64
 UninstallDisplayIcon={app}\Offcut.exe
 Compression=lzma2/fast
 SolidCompression=yes
