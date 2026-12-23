@@ -3,6 +3,30 @@ extends SceneTree
 func _initialize():
 	run.call_deferred()
 
+# Pass "ws" after the role to test the online transport on loopback.
+func start_host(net):
+	if not OS.get_cmdline_user_args().has("ws"):
+		return net.host("127.0.0.1")
+	var socket = net.socket_peer()
+	if socket.create_server(net.PORT,"127.0.0.1")!=OK:
+		return false
+	net.online = true
+	return net.activate_host(socket)
+
+func connect_guest(game,invite):
+	if not OS.get_cmdline_user_args().has("ws"):
+		game.menu.connect_friend(invite)
+		return
+	var net = game.coop
+	var socket = net.socket_peer()
+	if socket.create_client("ws://127.0.0.1:"+str(net.PORT))!=OK:
+		quit(1)
+		return
+	net.code = "bad invite" if OS.get_cmdline_user_args()[0]=="wrong" else "0123456789abcdef01234567"
+	net.online = true
+	net.guest = true
+	game.multiplayer.multiplayer_peer = socket
+
 func run():
 	var game = load("res://main.tscn").instantiate()
 	root.add_child(game)
@@ -17,17 +41,18 @@ func run():
 		game.autosave.stop()
 		game.menu.resume()
 		world.insert("plank",[preload("res://geometry.gd").box(Vector3(1,.2,1),Vector3(5,3,0))])
-		if not net.host("127.0.0.1"):
+		if not start_host(net):
 			quit(1)
 			return
 		net.code = "0123456789abcdef01234567"
 	else:
-		game.menu.connect_friend(invite if mode!="wrong" else invite.left(8)+"A".repeat(14))
+		connect_guest(game,invite if mode!="wrong" else invite.left(8)+"A".repeat(14))
 	var saw_walk = false
 	var saw_stop = false
 	var sent = false
 	var checked = false
 	var ticks = 0
+	var banned_key = ""
 	for i in 900:
 		await physics_frame
 		if mode=="wrong" and not net.guest and net.avatars.is_empty() and world.data.is_empty() and game.menu.message.visible:
@@ -54,6 +79,7 @@ func run():
 				if ticks==35 and net.roles.size()==2:
 					var id = net.roles.keys()[0]
 					var ip = net.peer_ip(id)
+					banned_key = ip
 					net.set_builder(id,false)
 					if not net.remove_player(id,true):
 						break
@@ -63,7 +89,7 @@ func run():
 					if not net.remove_player(net.roles.keys()[0],false):
 						break
 				if ticks==145:
-					if not net.unban("127.0.0.1"):
+					if not net.unban(banned_key):
 						break
 					DirAccess.remove_absolute(net.ban_path)
 					print("Revoked, banned, persisted, unbanned and kicked")
@@ -92,7 +118,7 @@ func run():
 					print("Shared anchor received as ","Builder" if sent else "Guest")
 				ticks += 1
 			if ticks>0 and not net.guest:
-				game.menu.connect_friend(invite)
+				connect_guest(game,invite)
 				ticks = -1
 			elif ticks<0 and not net.guest and world.data.is_empty():
 				if not saw_stop:

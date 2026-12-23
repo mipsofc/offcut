@@ -22,6 +22,8 @@ var player
 var note = ""
 var expires = 0
 var measure = ""
+var tape_from = null
+var tape_to = null
 var last_preview = []
 var highlighted = 0
 var held = []
@@ -99,7 +101,15 @@ func show_source(visible):
 		if dot.get_meta("piece") in held:
 			dot.visible = visible
 
+func clear_tape():
+	tape_from = null
+	tape_to = null
+	last_preview = []
+
 func stop_action():
+	if tape_to==null:
+		clear_tape()
+	line.hide()
 	highlight(0)
 	welding = false
 	stroke_started = false
@@ -175,7 +185,7 @@ func place_at(kind,p,n):
 		rotated_model = Geo.transformed(Geo.model(kind,key[2]),Transform3D(basis3,Vector3.ZERO))
 	var rotated = rotated_model
 	var b = Geo.bounds(rotated)
-	var center = snap(p+b.position)-b.position
+	var center = p if world.catalog[kind].family=="device" else snap(p+b.position)-b.position
 	var bottom = INF
 	for shell in rotated:
 		for f in shell:
@@ -277,7 +287,7 @@ func preview(kind):
 		hit_normal = hit.normal
 		target = world.hit_id(hit)
 		match world.catalog[kind].family:
-			"wood","stone","metal":
+			"wood","stone","metal","device":
 				parts = place_at(kind,point,hit.normal)
 			"pour":
 				var step = GRIDS[grid] if GRIDS[grid]>0 else .1
@@ -287,8 +297,11 @@ func preview(kind):
 			"tool":
 				if kind=="welder" and target:
 					seam = world.nearest_weld(target,point)
-				elif kind=="saw" and target:
+				elif kind=="saw" and target and world.catalog[world.data[target][0]].family!="device":
 					saw(world.data[target][1],point,hit.normal,player.cam.global_basis.x)
+	if kind=="tape" and tape_from!=null and (hit or tape_to!=null):
+		var end = tape_to if tape_to!=null else point
+		measure = "%.3f m   /   Rise %+.3f m" % [tape_from.distance_to(end),end.y-tape_from.y]
 	if parts.is_empty():
 		return
 	allowed = world.valid(parts,player.volume(),held)
@@ -297,7 +310,34 @@ func preview(kind):
 	ghost.show()
 
 func act(kind,pressed):
+	if kind=="toggle":
+		if pressed and not held and start==null:
+			preview("hand")
+			say(world.circuit.toggle(world,target))
+		return
 	preview(kind)
+	if kind=="tape":
+		if pressed and player.aim():
+			if tape_from==null or tape_to!=null:
+				tape_from = point
+				tape_to = null
+			else:
+				tape_to = point
+			last_preview = []
+			expires = 0
+		return
+	if kind=="wire":
+		if not pressed: return
+		if mark:
+			say(world.circuit.connect_devices(world,mark,target))
+			cancel()
+		elif target and world.catalog[world.data[target][0]].family=="device" and world.data[target][0]!="lamp":
+			mark = target
+			method = "wire"
+			say("Select a gate or lamp")
+		else:
+			say("Start at a switch or gate")
+		return
 	if kind=="hand":
 		if not pressed:
 			return
@@ -341,7 +381,7 @@ func act(kind,pressed):
 	if not parts.is_empty():
 		if allowed:
 			world.checkpoint()
-			world.insert(kind,parts)
+			world.insert(kind,parts,target,point)
 			feedback.place(world.catalog[kind].family,point)
 		else:
 			say("No clearance")
@@ -358,18 +398,23 @@ func act(kind,pressed):
 			feedback.sound("saw",point)
 		cancel()
 		return
-	if kind=="drill" and method!="screw":
-		say("Mark a piece with screws first")
+	if kind in ["drill","screw","nail"]:
+		var count = world.drive("nail" if kind=="nail" else "screw",target,point,hit_normal)
+		if count:
+			feedback.sound("knock" if kind=="nail" else "drill",point)
+			say("Fastened   /   %d pcs" % count)
+		else:
+			say("Incompatible material")
 		return
-	var tool = "screw" if kind=="drill" else kind
-	if not world.accepts(tool,target):
+	if kind!="cement": return
+	if not world.accepts(kind,target):
 		say("Incompatible material")
-	elif not mark or method!=tool or kind=="screw":
+	elif not mark:
 		mark = target
-		method = tool
-		say("Marked  /  Equip drill" if tool=="screw" else "Marked  /  Aim at second piece")
-	elif world.join(tool,mark,target,point):
-		feedback.sound("drill" if kind=="drill" else ("stone" if kind=="cement" else "knock"),point)
+		method = kind
+		say("Marked  /  Aim at second piece")
+	elif world.join(kind,mark,target,point):
+		feedback.sound("stone",point)
 		say("Joined")
 		cancel()
 	else:

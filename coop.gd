@@ -21,7 +21,14 @@ var bans = ConfigFile.new()
 var ban_path = "user://workshop-bans.cfg"
 var join_code = ""
 var avatars = {}
-var destinations = {}
+const PLAYER_INTERVAL = 1.0/30.0
+const MOTION_INTERVAL = 1.0/20.0
+var motion_elapsed = 0.0
+var last_motion = {}
+var motion_age = 0.0
+var last_location = []
+var location_age = 0.0
+var repeat_location = false
 var code = ""
 var crypto = Crypto.new()
 var nonce = PackedByteArray()
@@ -48,6 +55,8 @@ func _ready():
 
 # Both peers prove knowledge of the invite before any workshop RPCs.
 func begin_auth(id):
+	if online:
+		multiplayer.multiplayer_peer.get_peer(id).set_no_delay(true)
 	nonce = crypto.generate_random_bytes(32)
 	if hosting:
 		if not online and bans.has_section_key(game.save_path,peer_ip(id)):
@@ -271,6 +280,7 @@ func stop():
 	for id in avatars.keys():
 		departed(id)
 	epoch = -1
+	last_motion.clear()
 	baseline.clear()
 	multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
@@ -336,7 +346,6 @@ func departed(id):
 	player_keys.erase(id)
 	roles.erase(id)
 	challenges.erase(id)
-	destinations.erase(id)
 	if avatars.has(id):
 		avatars[id].queue_free()
 		avatars.erase(id)
@@ -344,6 +353,7 @@ func departed(id):
 		game.build.say(player_name(id)+" left")
 
 func connected(id):
+	last_location.clear()
 	var model = Avatar.new()
 	add_child(model)
 	avatars[id] = model
@@ -362,6 +372,8 @@ func connected(id):
 func send_world():
 	world.sync_motion()
 	epoch = world.edits
+	last_motion.clear()
+	motion_age = 0.0
 	baseline.clear()
 	for id in world.bodies:
 		var body = world.bodies[id]
@@ -396,18 +408,29 @@ func _process(dt):
 			poll_tunnel()
 	if avatars.is_empty():
 		return
-	for id in destinations:
-		var model = avatars[id]
-		var delta_pos = (destinations[id]-model.position)*(1-exp(-18*dt))
-		model.position += delta_pos
-		model.animate(delta_pos,dt)
+	for id in avatars:
+		avatars[id].advance(dt)
 	elapsed += dt
-	if elapsed<.05:
-		return
-	elapsed = 0
-	location.rpc(game.player.position,game.player.rotation.y,game.player.is_on_floor() and not game.player.flying)
+	location_age += dt
+	if elapsed>=PLAYER_INTERVAL:
+		elapsed = fmod(elapsed,PLAYER_INTERVAL)
+		var player = game.player
+		var grounded = player.is_on_floor() and not player.flying
+		var state = [player.position,player.rotation.y,grounded]
+		var changed = state!=last_location
+		# Repeat the final position so receivers can detect a stop, then idle.
+		if changed or repeat_location or location_age>=.25:
+			location.rpc(player.position,player.rotation.y,grounded)
+			repeat_location = changed
+			last_location = state
+			location_age = 0.0
 	if not hosting:
 		return
+	motion_elapsed += dt
+	motion_age += dt
+	if motion_elapsed<MOTION_INTERVAL:
+		return
+	motion_elapsed = fmod(motion_elapsed,MOTION_INTERVAL)
 	if epoch!=world.edits:
 		send_world()
 		return
@@ -418,20 +441,18 @@ func _process(dt):
 		var delta_pose = world.bodies[id].transform*baseline[id]
 		if not delta_pose.is_equal_approx(Transform3D.IDENTITY):
 			changes[id] = delta_pose
-	motion.rpc(epoch,changes)
+	# WebSockets deliver in order. Periodically repair lost final poses on ENet.
+	if changes!=last_motion or (not online and motion_age>=.5):
+		motion.rpc(epoch,changes)
+		last_motion = changes
+		motion_age = 0.0
 
 @rpc("any_peer","call_remote","unreliable_ordered",1)
 func location(pos:Vector3,yaw:float,grounded:bool):
 	var id = multiplayer.get_remote_sender_id()
 	if not avatars.has(id) or not pos.is_finite() or not is_finite(yaw):
 		return
-	destinations[id] = pos
-	var model = avatars[id]
-	if not model.visible:
-		model.position = pos
-	model.grounded = grounded
-	model.rotation.y = yaw
-	model.show()
+	avatars[id].receive_pose(pos,yaw,grounded)
 
 @rpc("authority","call_remote","unreliable_ordered",2)
 func motion(version:int,changes:Dictionary):
@@ -444,6 +465,9 @@ func motion(version:int,changes:Dictionary):
 
 func request(kind,pressed):
 	var b = game.build
+	if kind=="tape":
+		b.act(kind,pressed)
+		return
 	if not can_build:
 		if pressed:
 			b.say("Guest / ask host for Builder access")
@@ -457,9 +481,9 @@ func request(kind,pressed):
 		return
 	if not pressed and (kind!="concrete" or b.start==null):
 		return
-	b.preview("hand" if kind=="anchor" else kind)
-	if kind in ["nail","cement","screw","drill"]:
-		if not b.mark or kind=="screw" or b.method!=("screw" if kind=="drill" else kind):
+	b.preview("hand" if kind in ["anchor","toggle"] else kind)
+	if kind in ["cement","wire"]:
+		if not b.mark or b.method!=kind:
 			b.act(kind,true)
 			return
 	edit.rpc_id(1,epoch,kind,game.player.position,game.player.rotation.y,game.player.cam.rotation.x,b.grid,b.degrees(),b.blade,b.start,b.height,b.target,b.mark)
@@ -480,7 +504,7 @@ func edit(version:int,kind:String,pos:Vector3,yaw:float,pitch:float,grid:int,ang
 	if version!=world.edits:
 		notice.rpc_id(friend_id,"Workshop changed / try again")
 		return
-	if kind!="anchor" and (not world.catalog.has(kind) or kind in ["hand","welder"]):
+	if kind not in ["anchor","toggle"] and (not world.catalog.has(kind) or kind in ["hand","welder"]):
 		return
 	if not pos.is_finite() or pos.length()>10000 or not angles.is_finite() or not Vector3(yaw,pitch,blade).is_finite():
 		return
@@ -503,14 +527,16 @@ func edit(version:int,kind:String,pos:Vector3,yaw:float,pitch:float,grid:int,ang
 	tool.start = start
 	tool.height = height
 	tool.note = ""
-	tool.preview("hand" if kind=="anchor" else kind)
+	tool.preview("hand" if kind in ["anchor","toggle"] else kind)
 	if target!=tool.target:
 		notice.rpc_id(friend_id,"Target moved / try again")
 	elif kind=="anchor":
 		if target:
 			notice.rpc_id(friend_id,"Anchored" if world.toggle_anchor(target) else "Released")
-	elif kind in ["nail","cement","drill","screw"]:
-		var method = "screw" if kind=="drill" else kind
+	elif kind=="wire":
+		notice.rpc_id(friend_id,world.circuit.connect_devices(world,mark,target))
+	elif kind=="cement":
+		var method = kind
 		if world.data.has(mark) and target and world.join(method,mark,target,tool.point):
 			notice.rpc_id(friend_id,"Joined")
 		else:

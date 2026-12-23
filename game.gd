@@ -16,7 +16,7 @@ func _ready():
 	build.player = player
 	add_child(build)
 	hud.catalog = world.catalog
-	hud.order = ["plank","brick","block","sheet","beam","pipe","mesh","concrete","cement","nail","screw","hammer","drill","saw","welder"]
+	hud.order = ["plank","brick","block","sheet","beam","pipe","mesh","concrete","cement","nail","screw","hammer","drill","saw","welder","tape","panel","switch","lamp","wire","and_gate","or_gate","not_gate"]
 	for id in world.catalog:
 		if id!="hand" and id not in hud.order:
 			hud.order.append(id)
@@ -92,6 +92,11 @@ func _input(e):
 					build.preview("hand")
 					if build.target:
 						build.say("Anchored" if world.toggle_anchor(build.target) else "Released")
+			KEY_V:
+				if coop.guest:
+					coop.request("toggle",true)
+				else:
+					build.act("toggle",true)
 			KEY_F:
 				player.flying = not player.flying
 				player.velocity = Vector3.ZERO
@@ -135,6 +140,8 @@ func _input(e):
 			else:
 				build.act(hud.selected(),e.pressed)
 		elif e.pressed and e.button_index==MOUSE_BUTTON_RIGHT:
+			if hud.selected()=="tape":
+				build.clear_tape()
 			build.cancel()
 		elif e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
 			var step = 1 if e.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1

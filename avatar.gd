@@ -19,6 +19,9 @@ var phase = 0.0
 var velocity = Vector3.ZERO
 var airborne = 0.0
 var materials = {}
+var destination = Vector3.ZERO
+var travel = Vector3.ZERO
+var pose_age = 0.0
 
 func joint(parent,offset):
 	var pivot = Node3D.new()
@@ -81,6 +84,33 @@ func _init():
 		boots.append(boot)
 		block(boot,Vector3(.216,.145,.32),Vector3(0,-.046,-.044),Color("824728"))
 		block(boot,Vector3(.22,.045,.33),Vector3(0,-.1275,-.044),RUBBER)
+
+func receive_pose(pos:Vector3,yaw:float,on_ground:bool):
+	var offset = pos-destination
+	if not visible or offset.length_squared()>9.0:
+		position = pos
+		travel = Vector3.ZERO
+	elif offset.is_zero_approx() or pose_age>.2:
+		travel = Vector3.ZERO
+	else:
+		# A burst can deliver multiple samples in one frame. Bound the estimate
+		# by sprint speed and leave jumps and landings to the sender.
+		travel = (Vector3(offset.x,0,offset.z)/maxf(pose_age,1.0/30)).limit_length(9)
+	destination = pos
+	pose_age = 0.0
+	grounded = on_ground
+	rotation.y = yaw
+	show()
+
+func advance(dt:float):
+	if not visible:
+		return
+	pose_age += dt
+	# Lead by one smoothing interval. Fade back to the confirmed pose on loss.
+	var lead = minf(pose_age+.025,.075)*(1.0-smoothstep(.075,.16,pose_age))
+	var displacement = (destination+travel*lead-position)*(1-exp(-38*dt))
+	position += displacement
+	animate(displacement,dt)
 
 func animate(displacement:Vector3,dt:float):
 	if dt<=0:

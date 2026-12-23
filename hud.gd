@@ -23,8 +23,7 @@ func selected():
 func choose(i):
 	index = posmod(i,slots.size())
 	build.start = null
-	if selected()!="drill" or build.method!="screw":
-		build.cancel()
+	build.cancel()
 
 func bar():
 	return Vector2(floor(size.x/2)-320,size.y-83)
@@ -72,6 +71,39 @@ func icon(id,p):
 			for x in [10,13,16]:
 				stroke(Vector2(x,4),Vector2(x,8),INK,1.5)
 			poly([8,14,17,14,17,18,8,18],GOLD)
+		"panel":
+			for i in 6:
+				var y = 1+i*3
+				poly([1,y,23,y,23,y+2.8,1,y+2.8],c.darkened(.08*(i%3)))
+				for x in [3,12,21]:
+					draw_circle(origin+Vector2(x,y+1.4)*2,1,INK)
+		"tape":
+			poly([1,5,5,1,14,1,17,5,17,16,1,16],c)
+			draw_circle(origin+Vector2(18,17),9,INK)
+			draw_circle(origin+Vector2(18,17),5,steel)
+			poly([15,12,24,12,24,16,15,16],steel)
+			for x in [17,20,23]:
+				stroke(Vector2(x,12),Vector2(x,14),INK)
+		"switch":
+			poly([3,1,21,1,21,17,3,17],c)
+			poly([7,4,17,4,16,14,8,14],INK)
+			poly([7,3,17,3,16,10,8,10],steel)
+		"lamp":
+			draw_circle(origin+Vector2(24,14),14,INK)
+			draw_circle(origin+Vector2(24,14),12,c)
+			poly([8,12,16,12,15,17,9,17],steel)
+			stroke(Vector2(9,14),Vector2(15,14),INK)
+		"wire":
+			for x in [7,11,15]:
+				draw_arc(origin+Vector2(x*2,18),13,0,TAU,24,INK,6)
+				draw_arc(origin+Vector2(x*2,18),13,0,TAU,24,c,3)
+			stroke(Vector2(17,15),Vector2(24,15),GOLD,4)
+		"and_gate","or_gate","not_gate":
+			for y in [5,13]:
+				stroke(Vector2(0,y),Vector2(6,y),INK,3)
+			stroke(Vector2(18,9),Vector2(24,9),INK,3)
+			poly([4,1,20,1,20,17,4,17],c)
+			label(origin+Vector2(8,25),id.split("_")[0].to_upper(),18,PAPER,32)
 		"hammer":
 			poly([2,15,15,3,18,6,5,18],c)
 			poly([8,4,14,0,18,2,24,9,20,12,14,5],steel)
@@ -118,7 +150,45 @@ func icon(id,p):
 			if id=="plank":
 				stroke(Vector2(5,6),Vector2(15,2),c.darkened(.3))
 
+# Project the tape into HUD space so it stays legible at any distance.
+func draw_tape():
+	var cam = player.cam
+	var a = build.tape_from
+	var b = build.tape_to if build.tape_to!=null else build.point
+	var length_text = "%.3f m" % a.distance_to(b)
+	var near_plane = Plane(-cam.global_basis.z,cam.global_position-cam.global_basis.z*cam.near)
+	var da = near_plane.distance_to(a)
+	var db = near_plane.distance_to(b)
+	if maxf(da,db)<=0:
+		return
+	if da<0:
+		a = a.lerp(b,da/(da-db))
+	elif db<0:
+		b = b.lerp(a,db/(db-da))
+	var start = cam.unproject_position(a)
+	var end = cam.unproject_position(b)
+	var tick = start.direction_to(end).orthogonal()*10
+	if tick.is_zero_approx():
+		return
+	for width in [9.0,5.0]:
+		var color = Color("302116") if width==9.0 else Color("ffda32")
+		draw_line(start,end,color,width,true)
+		for p in [start,end]:
+			draw_line(p-tick,p+tick,color,width,true)
+	# Keep the caption beside steep lines and above horizontal ones.
+	var width = FONT.get_string_size(length_text,HORIZONTAL_ALIGNMENT_LEFT,-1,24).x+16
+	var center = (start+end)*.5
+	if absf(tick.x)>absf(tick.y):
+		center.x += (width*.5+18)*(-1 if center.x+width+18>size.x else 1)
+	else:
+		center.y -= 30
+	var corner = (center-Vector2(width*.5,15)).round()
+	draw_rect(Rect2(corner,Vector2(width,30)),Color("302116"))
+	label(corner+Vector2(0,22),length_text,24,Color("ffda32"),width)
+
 func _draw():
+	if not opened and (build.tape_to!=null or (selected()=="tape" and build.tape_from!=null and build.measure!="")):
+		draw_tape()
 	var mid = (size*.5).floor()
 	var b = bar()
 	var grid = str(build.GRIDS[build.grid])+" m" if build.grid!=4 else "OFF"
@@ -133,7 +203,7 @@ func _draw():
 		panel(t-Vector2(4,4),Vector2(608,377),Frames.PLANK,2)
 		panel(t+Vector2(14,12),Vector2(181,41),Frames.RIBBON)
 		label(t+Vector2(14,41),"STOCKROOM",28,Frames.BROWN,181)
-		label(t+Vector2(195,39),"UNLIMITED   /   DRAG TO A SLOT" if order.size()<=15 else "WHEEL    /    PAGE "+str(page+1)+"    /    DRAG TO SLOT",20,INK,390)
+		label(t+Vector2(195,39),"UNLIMITED   /   DRAG TO A SLOT" if order.size()<=15 else "WHEEL    /    PAGE "+str(page+1)+" OF "+str(ceili(order.size()/15.0))+"    /    DRAG TO SLOT",20,INK,390)
 		for i in min(15,order.size()-page*15):
 			var p = t+Vector2(14+i%5*115,59+floori(i/5.0)*87)
 			var hover = Rect2(p,Vector2(111,83)).has_point(get_local_mouse_position())
@@ -144,16 +214,18 @@ func _draw():
 			label(p+Vector2(0,58),catalog[order[i+page*15]].title,19,Frames.BROWN if hover else INK,111)
 		label(t+Vector2(0,348),"CTRL Z / Y   Undo / Redo         F5   Save         F9   Load         RMB   Cancel",20,INK,600)
 	else:
-		for d in [] if build.line.visible else [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
+		for d in [] if build.line.visible and selected()=="saw" else [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
 			draw_line(mid+d*3,mid+d*10,INK,4)
 			draw_line(mid+d*3,mid+d*9,PAPER,2)
 		var status = build.measure
-		if build.target and build.world.data.has(build.target):
+		if status=="" and build.target and build.world.data.has(build.target):
 			status = build.world.catalog[build.world.data[build.target][0]].title+"   /   "+str(build.world.bodies[build.target].get_meta("members").size())+" pcs"
+			if build.world.data[build.target][0]=="switch":
+				status += "   /   V   Toggle"
 			if selected()=="hand":
 				status += "   /   "+("Anchored" if build.world.bodies[build.target].freeze else "Loose")
 		if build.mark:
-			status += "    MARKED   /   "+("Use drill" if build.method=="screw" else "Select second")
+			status += "    MARKED   /   "+("Select input" if build.method=="wire" else "Select second")
 		if selected()=="saw":
 			status = "CUT   %.2f DEG    /    Shift + R   Fine    /    Shift + wheel   15 DEG" % rad_to_deg(build.blade)
 		elif Input.is_key_pressed(KEY_R):

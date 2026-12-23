@@ -6,6 +6,4 @@ title = "Nails"
 family = "joint"
 size = Vector3(0,0,0)
 tint = Color(0.8,0.8196,0.8078,1)
-hint = "Join two touching wood pieces"
-
-
+hint = "Drive nail through wood"

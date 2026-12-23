@@ -6,6 +6,4 @@ title = "Drill"
 family = "tool"
 size = Vector3(0,0,0)
 tint = Color(0.9373,0.7255,0.2627,1)
-hint = "Finish screw on touching wood or metal"
-
-
+hint = "Drive screw through wood or metal"

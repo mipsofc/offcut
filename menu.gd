@@ -574,6 +574,7 @@ func leave_friend():
 	get_tree().reload_current_scene()
 
 func disconnected():
+	game.build.clear_tape()
 	game.build.cancel()
 	game.world.restore([{},[],1,{}])
 	show()

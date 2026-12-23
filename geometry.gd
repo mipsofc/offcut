@@ -19,6 +19,25 @@ static func box(s: Vector3, center = Vector3.ZERO) -> Array:
 static func model(id, s):
 	var parts = []
 	match id:
+		"switch","lamp","and_gate","or_gate","not_gate":
+			parts.append(box(Vector3(s.x,s.y,.06),Vector3(0,0,-.05)))
+			if id=="lamp":
+				parts.append(box(Vector3(.28,.20,.07),Vector3(0,0,.015)))
+				parts.append(box(Vector3(.23,.15,.03),Vector3(0,0,.065)))
+			elif id=="switch":
+				parts.append(box(Vector3(.15,.20,.04)))
+				parts.append(box(Vector3(.11,.10,.06),Vector3(0,.04,.05)))
+			else:
+				parts.append(box(Vector3(.19,.17,.10),Vector3(0,0,.03)))
+				for y in [0] if id=="not_gate" else [-.055,.055]:
+					parts.append(box(Vector3(.06,.035,.04),Vector3(-.125,y,0)))
+				parts.append(box(Vector3(.06,.035,.04),Vector3(.125,0,0)))
+		"panel":
+			var pitch = s.y/14
+			for row in 14:
+				parts.append(box(Vector3(s.x,pitch-.008,.05),Vector3(0,(row-6.5)*pitch,.02)))
+			for x in [-1,0,1]:
+				parts.append(box(Vector3(.09,s.y-.008,.04),Vector3(x*(s.x*.5-.07),0,-.025)))
 		"beam":
 			for sign_y in [-1,1]:
 				parts.append(box(Vector3(2,.04,.3),Vector3(0,.18*sign_y,0)))

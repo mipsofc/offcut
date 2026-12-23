@@ -1,5 +1,6 @@
 extends Node3D
 const Geo = preload("res://geometry.gd")
+var circuit = preload("res://circuit.gd").new()
 var data = {}
 var links = []
 var bodies = {}
@@ -21,12 +22,13 @@ var dot_count := 0
 
 func _ready():
 	add_child(hardware)
+	add_child(circuit.cables)
 	for file in ResourceLoader.list_directory("res://items"):
 		if file.ends_with(".tres"):
 			catalog[file.get_basename()] = load("res://items/"+file)
 
 func state():
-	return [data.duplicate(),links.duplicate(),next_id,anchors.duplicate()]
+	return [data.duplicate(),links.duplicate(),next_id,anchors.duplicate(),circuit.inputs.duplicate(true),circuit.switches.duplicate()]
 
 func checkpoint():
 	past.append(state())
@@ -37,6 +39,8 @@ func checkpoint():
 func restore(s):
 	for id in bodies.keys():
 		remove_body(id)
+	circuit.inputs = s[4].duplicate(true) if s.size()==6 else {}
+	circuit.switches = s[5].duplicate() if s.size()==6 else {}
 	data = s[0].duplicate()
 	links = s[1].duplicate()
 	next_id = s[2]
@@ -72,23 +76,38 @@ func load_game(path="user://workshop.save"):
 	if not s is Array or s.size()!=2 or s[0]!="OFFCUT1":
 		return false
 	var snapshot = s[1]
-	if not snapshot is Array or snapshot.size() not in [3,4]:
+	if not snapshot is Array or snapshot.size() not in [3,4,6]:
 		return false
 	if not snapshot[0] is Dictionary or not snapshot[1] is Array or not snapshot[2] is int:
 		return false
-	if snapshot.size()==4 and not snapshot[3] is Dictionary:
+	if snapshot.size()>=4 and not snapshot[3] is Dictionary:
 		return false
 	for item in snapshot[0].values():
 		if not item is Array or item.size()<2 or not catalog.has(item[0]) or not item[1] is Array:
 			return false
+	if snapshot.size()==6:
+		if not snapshot[4] is Dictionary or not snapshot[5] is Dictionary:
+			return false
+		for id in snapshot[4]:
+			if not snapshot[0].has(id) or not snapshot[4][id] is Array:
+				return false
+			for source in snapshot[4][id]:
+				if not snapshot[0].has(source) or catalog[snapshot[0][source][0]].family!="device":
+					return false
 	checkpoint()
 	restore(s[1])
 	return true
 
-static func surface(parts):
+static func surface(parts,kind=""):
 	var st = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var row = 0
 	for shell in parts:
+		if kind=="panel":
+			st.set_color(Color.WHITE.darkened([.04,.0,.16,.08,.12][row%5]))
+		elif kind in ["switch","lamp","and_gate","or_gate","not_gate"]:
+			st.set_color(Color("393949") if row==0 or (kind=="switch" and row==1) else Color.WHITE)
+		row += 1
 		for f in shell:
 			var n = Geo.normal(f)
 			for i in range(2,f.size()):
@@ -136,9 +155,10 @@ func add_piece(body,id):
 	local_parts[id] = Geo.transformed(parts,body.transform.inverse())
 	poses[id] = body.transform
 	visuals[id] = visual
-	visual.mesh = surface(local_parts[id])
+	visual.mesh = surface(local_parts[id],data[id][0])
 	var mat = paint(item.tint)
 	mat.metallic = .48 if item.family=="metal" else 0.0
+	mat.vertex_color_use_as_albedo = data[id][0]=="panel" or item.family=="device"
 	mat.roughness = .64
 	visual.material_override = mat
 	body.add_child(visual)
@@ -172,6 +192,8 @@ func add_piece(body,id):
 		body.add_child(node)
 	cache[id] = [Geo.bounds(parts),shapes]
 	bodies[id] = body
+	if item.family=="device":
+		circuit.decorate(self,id)
 
 func hit_id(hit):
 	if not hit or not hit.collider is RigidBody3D:
@@ -204,6 +226,7 @@ func sync_motion():
 		changed[id] = true
 	if changed.is_empty():
 		return
+	circuit.update_positions(self)
 	revision += 1
 	for i in links.size():
 		var j = links[i]
@@ -233,10 +256,16 @@ func toggle_anchor(id):
 	edits += 1
 	return fixed
 
-func insert(kind,parts):
+func insert(kind,parts,support=0,point=Vector3.ZERO):
 	var id = next_id
 	next_id += 1
 	data[id] = [kind,parts]
+	if catalog[kind].family=="device":
+		if support:
+			remove_body(support)
+			links.append({"a":id,"b":support,"p":point,"dir":Vector3.ZERO,"tool":"mount","hidden":true})
+		refresh()
+		return id
 	spawn(id)
 	revision += 1
 	edits += 1
@@ -267,6 +296,7 @@ func valid(parts,player_box,ignore=[]):
 
 func remove(id):
 	remove_body(id)
+	circuit.remove(id)
 	data.erase(id)
 	anchors.erase(id)
 	links = links.filter(func(j): return id!=j.a and id!=j.b)
@@ -285,7 +315,8 @@ func cut(id,halves):
 		for k in 2:
 			if halves[k].any(func(shell): return Geo.contains(shell,j.p,.0001)):
 				var replacement = j.duplicate()
-				replacement["a" if j.a==id else "b"] = ids[k]
+				if j.a==id: replacement.a = ids[k]
+				if j.b==id: replacement.b = ids[k]
 				links[i] = replacement
 				break
 	for half in ids:
@@ -406,6 +437,56 @@ func weld_pass(seam,previous,first):
 			add_hardware(bead)
 	return true
 
+# Clip the drive ray against each outward face of a convex shell.
+static func penetration(shell,p,axis):
+	var enter = 0.0
+	var leave = INF
+	for face in shell:
+		var n = Geo.normal(face)
+		var offset = n.dot(face[0]-p)
+		var slope = n.dot(axis)
+		if absf(slope)<.00001:
+			if offset<-.0001: return null
+		elif slope>0:
+			leave = minf(leave,offset/slope)
+		else:
+			enter = maxf(enter,offset/slope)
+		if enter>=leave: return null
+	return Vector2(enter,leave)
+
+func drive(tool,target,p,normal):
+	if not accepts(tool,target):
+		return 0
+	var axis = -normal.normalized()
+	var spans = []
+	for id in data:
+		if not accepts(tool,id): continue
+		for shell in data[id][1]:
+			var span = penetration(shell,p,axis)
+			if span!=null:
+				spans.append([span.x,span.y,id])
+	spans.sort_custom(func(a,b): return a[0]<b[0])
+	var depth = 0.0
+	var previous = target
+	var seen = {target:true}
+	var joints = []
+	for span in spans:
+		if span[0]>depth+.004: break
+		var id = span[2]
+		if not seen.has(id):
+			joints.append({"tool":tool,"a":previous,"b":id,"p":p+axis*span[0],"dir":axis,"hidden":true})
+			seen[id] = true
+		if span[1]>depth:
+			depth = span[1]
+			previous = id
+	checkpoint()
+	for id in seen:
+		remove_body(id)
+	links.append({"tool":tool,"a":target,"b":target,"p":p,"dir":axis})
+	links.append_array(joints)
+	refresh()
+	return seen.size()
+
 func join(tool,a,b,aim):
 	var joint = find_joint(tool,a,b,aim)
 	if not joint:
@@ -480,6 +561,7 @@ func refresh():
 	for id in data:
 		if not bodies.has(id):
 			spawn(id)
+	circuit.refresh(self)
 	local_links.clear()
 	dot_count = 0
 	for j in links:
@@ -490,6 +572,8 @@ func refresh():
 func add_hardware(j):
 	var inv = poses[j.a].inverse()
 	local_links.append([inv*j.p,inv.basis*j.dir])
+	if j.get("hidden",false):
+		return
 	var bead = j.tool in ["welder","cement"]
 	if not fastener_meshes.has(j.tool):
 		var mesh = SphereMesh.new()

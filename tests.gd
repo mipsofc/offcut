@@ -144,7 +144,7 @@ func run():
 	var p = game.player
 	var h = game.hud
 	for i in 12: await physics_frame
-	check(w.catalog.size()==16,"catalog")
+	check(w.catalog.size()==24,"catalog")
 	check(p.is_on_floor(),"spawn")
 	check(b.allowed and b.ghost.visible,"ghost")
 	await frame("ocplay")
@@ -154,6 +154,10 @@ func run():
 	p.cam.rotation.x = -.34
 	key(KEY_E)
 	await frame("ocstock")
+	h.page = 1
+	h.queue_redraw()
+	await frame("ocstock2")
+	h.page = 0
 	check(h.opened,"inventory")
 	h.mouse(h.tray()+Vector2(20,160),true)
 	h.mouse(h.bar()+Vector2(70,20),false)
@@ -358,20 +362,71 @@ func run():
 			continue
 		p.cam.look_at(ca)
 		b.act(pair[2],true)
-		check(b.mark==1,"first target "+pair[2])
-		p.cam.look_at(cb)
-		if pair[2]=="screw":
-			b.act("screw",true)
-			check(w.links.is_empty(),"requires drill")
-			p.cam.look_at(ca)
-			h.slots[0]="drill"
-			h.choose(0)
-			b.act("drill",true)
+		if pair[2]=="cement":
+			check(b.mark==1,"first cement target")
+			p.cam.look_at(cb)
+			b.act("cement",true)
 		else:
-			b.act(pair[2],true)
+			check(w.links.size()==1 and w.links[0].p.is_equal_approx(b.point),"clicked head "+pair[2])
 		check(w.links.size()==1 and w.hardware.get_child_count()>0,"fasten "+pair[2])
 		w.restore([{},[],1])
 		b.cancel()
+	var old_slot = h.slots[h.index]
+	h.slots[h.index] = "tape"
+	b.act("tape",true)
+	p.cam.rotation.x -= .08
+	b.preview("tape")
+	check(b.tape_from!=null and b.measure.contains("Rise"),"live tape")
+	b.act("tape",true)
+	var locked = b.tape_to
+	p.cam.rotation.x += .08
+	b.preview("tape")
+	check(locked!=null and b.tape_to==locked and b.measure.contains("Rise"),"locked tape")
+	var tape_slot = h.index
+	h.choose(tape_slot+1)
+	b.preview(h.selected())
+	check(b.tape_to==locked and b.tape_from!=null,"keep tape after switching tools")
+	game.toggle(true)
+	game.toggle(false)
+	check(b.tape_to==locked,"keep tape after inventory")
+	h.queue_redraw()
+	await frame("octape")
+	h.choose(tape_slot)
+	var clear = InputEventMouseButton.new()
+	clear.button_index = MOUSE_BUTTON_RIGHT
+	clear.pressed = true
+	game._input(clear)
+	h.slots[h.index] = old_slot
+	check(b.tape_to==null and b.tape_from==null,"clear tape")
+	var board = w.insert("panel",Geo.model("panel",w.catalog.panel.size))
+	var mounted = w.insert("switch",Geo.transformed(Geo.model("switch",w.catalog.switch.size),Transform3D(Basis.IDENTITY,Vector3(0,.07,.125))),board,Vector3(0,.07,.045))
+	check(w.structure(board).has(mounted),"mounted switch")
+	w.remove(board)
+	check(w.structure(mounted).size()==1,"detach switch")
+	w.restore([{},[],1])
+	for tool in ["nail","screw"]:
+		for y in [.06,.18,.30,.6]:
+			w.insert("plank",[Geo.box(Vector3(2,.12,.4),Vector3(0,y,0))])
+		check(w.drive(tool,3,Vector3(.4,.36,0),Vector3.UP)==3,"drive through stack "+tool)
+		check(w.structure(1).size()==3 and w.structure(4).size()==1,"stop at gap")
+		check(w.history(true) and w.links.is_empty(),"undo fastener")
+		w.restore([{},[],1])
+	for kind in ["switch","switch","and_gate","lamp","not_gate","or_gate"]:
+		w.insert(kind,Geo.transformed(Geo.model(kind,w.catalog[kind].size),Transform3D(Basis.IDENTITY,Vector3(w.next_id,1,0))))
+	var circuit = w.circuit
+	for pair in [[1,3],[2,3],[3,4],[3,5],[5,6]]:
+		check(circuit.connect_devices(w,pair[0],pair[1])=="Connected","wire devices")
+	circuit.toggle(w,1)
+	check(not circuit.powered[4] and circuit.powered[6],"logic low")
+	circuit.toggle(w,2)
+	check(circuit.powered[4] and not circuit.powered[6],"logic high")
+	check(w.history(true) and not circuit.powered[4],"undo switch")
+	check(w.history(false) and circuit.powered[4],"redo switch")
+	check(w.save_game("user://test.save"),"save circuit")
+	w.remove(3)
+	check(not circuit.powered[4],"remove gate")
+	check(w.load_game("user://test.save") and circuit.powered[4],"load circuit")
+	w.restore([{},[],1])
 	# Walk into a standing board and a board lying across the player's path.
 	key(KEY_0)
 	for size in [Vector3(.4,2,.12),Vector3(2,.12,.4)]:

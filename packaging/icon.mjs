@@ -10,4 +10,12 @@ const images = await Promise.all(sizes.map(size =>
 const ico = await pngToIco(images);
 fs.writeFileSync(new URL('Offcut.ico', import.meta.url), ico);
 const path = process.argv[2];
-if (path) await rcedit(path, { icon: import.meta.dirname + '/Offcut.ico' });
+if (path) await rcedit(path, {
+  icon: import.meta.dirname + '/Offcut.ico',
+  'version-string': {
+    FileDescription: 'Offcut',
+    ProductName: 'Offcut',
+    InternalName: 'Offcut',
+    OriginalFilename: 'Offcut.exe',
+  },
+});

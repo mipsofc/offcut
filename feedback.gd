@@ -85,7 +85,7 @@ func place(family,pos):
 		_: sound("stone",pos,-16,1.55)
 
 func smash(item,pos,normal,cam):
-	var family = "stone" if item.family=="pour" else item.family
+	var family = "stone" if item.family in ["pour","device"] else item.family
 	if family=="wood":
 		wood_take = (wood_take + randi_range(1,2)) % WOOD_HITS.size()
 		sound(WOOD_HITS[wood_take],pos,-11)

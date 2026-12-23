@@ -6,7 +6,7 @@ Offcut is a physics-based building game for one to four players. Cut timber, pou
 
 ## Online co-op for up to four players
 
-Use the same build on all PCs. Version 0.1.2 adds animated workshop avatars and changes the movement messages, so every player needs to update together. Open a workshop, press Esc and choose Host for friends > Host online (beta). Wait for the server menu, select Copy join code, share it privately and Resume. Friends choose Join friend and paste the entire code. Stop hosting closes the tunnel. A fresh session creates a different code.
+Use the same build on all PCs. Version 0.1.3 smooths remote movement and reduces traffic when players and pieces are idle. Open a workshop, press Esc and choose Host for friends > Host online (beta). Wait for the server menu, select Copy join code, share it privately and Resume. Friends choose Join friend and paste the entire code. Stop hosting closes the tunnel. A fresh session creates a different code.
 
 Host online uses Windows OpenSSH to create a temporary localhost.run tunnel. Allow up to 30 seconds. If that fails, choose Cloudflare backup and allow up to 150 seconds. Both services forward connections to a local WebSocket server. Only share the code with trusted players.
 
@@ -34,7 +34,9 @@ The Windows installer includes a helper for the Cloudflare backup. This helper i
 - Hold R and move the mouse for pitch and yaw. Hold R and Shift and move sideways to roll. T toggles 15-degree increments. X resets orientation.
 - Drag concrete from a corner to the opposite corner on a horizontal plane. Scroll during the drag to adjust height in 5 cm steps. Release to pour. Right-click cancels a drag or joint.
 - The hammer highlights the aimed piece in red. Click to remove it. Aim the saw at a surface, hold R and move the mouse left or right to rotate the cyan guide freely around the aim point, then click to cut. Hold Shift with R for fine control. Shift + wheel turns the guide in 15° steps. X resets the guide. The blade runs perpendicular to that face. The halves stay in place. Hammer one half to expose the cut.
-- Click one piece and then a touching second piece with nails for wood or cement for bricks and blocks. For screws, click wood or metal with screws selected, switch directly to the drill and click the second piece. Aim near the desired seam. A structure count appears above the hotbar.
+- Click with nails to drive straight into wood at the crosshair. Screws and the drill work the same way on wood or metal. They join all touching layers along the face normal and stop at a gap. For cement, click two touching masonry pieces.
+- Scroll to page 2 of the stockroom for the plank panel, tape measure and electrical parts. Click two surfaces with the tape to lock the measurement. The line and length stay visible when you switch tools. Equip the tape again and click to start over or right-click to clear.
+- Mount a switch and lamp, then use Wire to click the switch followed by the lamp. Aim at the switch and press V to toggle it. Repeat the same wire to disconnect it. AND requires two active inputs, OR needs either input and NOT inverts one connected input. Wires carry signals without physically joining the pieces.
 - Hold left-click and drag along touching metal edges to lay a continuous weld. Stop moving to pause the torch. Release to finish. Ctrl+Z undoes the stroke.
 - Ctrl+Z undoes, Ctrl+Y or Ctrl+Shift+Z redoes. F5 saves the current workshop and F9 reloads it. F9 is undoable. Placement, joints and anchors persist. Motion resumes from rest.
 
@@ -48,7 +50,7 @@ Run tests after import with `godot --headless -s tests.gd`. Omit --headless for 
 
 ## Build the Windows installer
 
-Install Node.js 22.12 or newer and Inno Setup 6. Place the Godot 4.8 stable Windows x64 editor at `.runtime/Godot.exe` and the cloudflared binary listed above at `.runtime/cloudflared.exe`. Both binaries are excluded from Git.
+Install Node.js 22.12 or newer and Inno Setup 6. In `.runtime/`, place the Godot 4.8 stable Windows x64 editor as `Godot.exe`, the matching `windows_release_x86_64.exe` from the official Godot export templates, and the cloudflared binary listed above as `cloudflared.exe`. The editor builds the game pack and the installer ships the release runtime.
 
 Run these commands in PowerShell from the repository root with ISCC.exe on PATH. You can also pass its full path using `-Compiler`.
 

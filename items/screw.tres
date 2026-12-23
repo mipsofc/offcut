@@ -6,6 +6,4 @@ title = "Screws"
 family = "joint"
 size = Vector3(0,0,0)
 tint = Color(0.8431,0.6824,0.3843,1)
-hint = "Mark first piece  /  Finish with drill"
-
-
+hint = "Drive screw through wood or metal"
