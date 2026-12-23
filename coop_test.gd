@@ -1,0 +1,92 @@
+extends SceneTree
+
+func _initialize():
+	run.call_deferred()
+
+func run():
+	var game = load("res://main.tscn").instantiate()
+	root.add_child(game)
+	var mode = OS.get_cmdline_user_args()[0]
+	var net = game.coop
+	var world = game.world
+	net.ban_path = "user://coop-test-"+str(OS.get_process_id())+".cfg"
+	net.code = "0123456789abcdef01234567"
+	var invite = net.make_code("127.0.0.1")
+	if mode=="host":
+		game.save_path = "user://offcut-test permissions.save"
+		game.autosave.stop()
+		game.menu.resume()
+		world.insert("plank",[preload("res://geometry.gd").box(Vector3(1,.2,1),Vector3(5,3,0))])
+		if not net.host("127.0.0.1"):
+			quit(1)
+			return
+		net.code = "0123456789abcdef01234567"
+	else:
+		game.menu.connect_friend(invite if mode!="wrong" else invite.left(8)+"A".repeat(14))
+	var sent = false
+	var checked = false
+	var ticks = 0
+	for i in 900:
+		await physics_frame
+		if mode=="wrong" and not net.guest and net.avatars.is_empty() and world.data.is_empty() and game.menu.message.visible:
+			print("Invalid invite rejected before snapshot")
+			quit(0)
+			return
+		if mode=="host":
+			if net.roles.size()==2 and not sent:
+				ticks += 1
+				if ticks==45:
+					if world.data.size()!=1:
+						break
+					print("Guest edits blocked on host")
+					net.set_builder(net.roles.keys()[0],true)
+					sent = true
+			if sent and world.data.size()==2 and not checked:
+				world.toggle_anchor(2)
+				checked = true
+				ticks = 0
+			if checked:
+				ticks += 1
+				if ticks==35 and net.roles.size()==2:
+					var id = net.roles.keys()[0]
+					var ip = net.peer_ip(id)
+					net.set_builder(id,false)
+					if not net.remove_player(id,true):
+						break
+					var saved = ConfigFile.new()
+					if saved.load(net.ban_path)!=OK or not saved.has_section_key(game.save_path,ip):
+						break
+					if not net.remove_player(net.roles.keys()[0],false):
+						break
+				if ticks==145:
+					if not net.unban("127.0.0.1"):
+						break
+					DirAccess.remove_absolute(net.ban_path)
+					print("Revoked, banned, persisted, unbanned and kicked")
+				if ticks>150 and net.avatars.is_empty():
+					quit(0)
+					return
+		elif mode=="client":
+			if net.guest and net.avatars.size()==2 and world.data.size()==1 and world.bodies[1].position.y<.3:
+				game.player.cam.rotation.x = -.65
+				if not checked:
+					checked = true
+					net.can_build = true
+					net.request("plank",true)
+					net.can_build = false
+				elif net.can_build and not sent:
+					net.request("plank",true)
+					sent = true
+			if world.anchors.has(2) and game.save_path=="":
+				if not ticks:
+					print("Shared anchor received as ","Builder" if sent else "Guest")
+				ticks += 1
+			if ticks>0 and not net.guest:
+				game.menu.connect_friend(invite)
+				ticks = -1
+			elif ticks<0 and not net.guest and world.data.is_empty():
+				print("Ban rejected rejoin")
+				quit(0)
+				return
+	print("Timeout ",mode," ",world.data.size()," ",net.roles," ",net.avatars.size()," ",game.build.note)
+	quit(1)

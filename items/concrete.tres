@@ -1,0 +1,11 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+[ext_resource type="Script" path="res://item.gd" id="1"]
+[resource]
+script = ExtResource("1")
+title = "Concrete"
+family = "pour"
+size = Vector3(0,0,0)
+tint = Color(0.6667,0.651,0.6118,1)
+hint = "Drag to pour  /  Wheel height"
+
+

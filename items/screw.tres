@@ -1,0 +1,11 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+[ext_resource type="Script" path="res://item.gd" id="1"]
+[resource]
+script = ExtResource("1")
+title = "Screws"
+family = "joint"
+size = Vector3(0,0,0)
+tint = Color(0.8431,0.6824,0.3843,1)
+hint = "Mark first piece  /  Finish with drill"
+
+

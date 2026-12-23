@@ -1,0 +1,9 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+[ext_resource type="Script" path="res://item.gd" id="1"]
+[resource]
+script = ExtResource("1")
+title = "Hand saw"
+family = "tool"
+size = Vector3(0,0,0)
+tint = Color(0.8627,0.5216,0.2392,1)
+hint = "Cut    /    R + mouse   Rotate guide    /    X   Reset"

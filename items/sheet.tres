@@ -1,0 +1,11 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+[ext_resource type="Script" path="res://item.gd" id="1"]
+[resource]
+script = ExtResource("1")
+title = "Metal sheet"
+family = "metal"
+size = Vector3(2,0.05,1)
+tint = Color(0.5804,0.6471,0.6824,1)
+hint = "Place piece"
+
+

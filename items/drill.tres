@@ -1,0 +1,11 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+[ext_resource type="Script" path="res://item.gd" id="1"]
+[resource]
+script = ExtResource("1")
+title = "Drill"
+family = "tool"
+size = Vector3(0,0,0)
+tint = Color(0.9373,0.7255,0.2627,1)
+hint = "Finish screw on touching wood or metal"
+
+

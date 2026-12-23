@@ -1,0 +1,6 @@
+.godot/
+*.log
+
+.runtime/
+dist/
+packaging/node_modules/
