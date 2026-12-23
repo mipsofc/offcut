@@ -2,12 +2,12 @@
 SetupIconFile=Offcut.ico
 AppId=OffcutPlaytest
 AppName=Offcut
-AppVersion=0.1.1
+AppVersion=0.1.2
 DefaultDirName={localappdata}\Programs\Offcut
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 OutputDir=..\dist
-OutputBaseFilename=Offcut-Setup-0.1.1-x64
+OutputBaseFilename=Offcut-Setup-0.1.2-x64
 UninstallDisplayIcon={app}\Offcut.exe
 Compression=lzma2/fast
 SolidCompression=yes

@@ -1,4 +1,4 @@
-﻿extends SceneTree
+extends SceneTree
 const Geo = preload("res://geometry.gd")
 var game
 var checks = 0
@@ -27,7 +27,34 @@ func frame(name):
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png(OS.get_environment("TEMP")+"/"+name+".png")
 
+func check_avatar():
+	var worker = preload("res://avatar.gd").new()
+	var dt = 1.0/60
+	var left = false
+	var right = false
+	var planted = true
+	for frame in 120:
+		worker.animate(Vector3.FORWARD*4.5*dt,dt)
+		left = left or worker.legs[0].rotation.x > .45 and worker.arms[0].rotation.x < 0
+		right = right or worker.legs[1].rotation.x > .45 and worker.arms[1].rotation.x < 0
+		var lowest = 2.0
+		for boot in worker.boots:
+			var knee = boot.get_parent()
+			var ankle = worker.hips.transform*knee.get_parent().transform*knee.transform*boot.position
+			lowest = minf(lowest,ankle.y)
+		planted = planted and is_equal_approx(lowest,.15)
+	check(left and right and planted,"alternating stride, opposite arms and planted boots")
+	for frame in 60:
+		worker.animate(Vector3.ZERO,dt)
+	check(is_zero_approx(worker.legs[0].rotation.x) and is_zero_approx(worker.knees[1].rotation.x),"idle after walking")
+	worker.grounded = false
+	for frame in 30:
+		worker.animate(Vector3.UP*dt,dt)
+	check(worker.knees[0].rotation.x < -.3 and worker.arms[1].rotation.z > .6,"airborne pose")
+	worker.free()
+
 func run():
+	check_avatar()
 	game = load("res://main.tscn").instantiate()
 	game.menu.history_path = "user://test-play-history.cfg"
 	root.add_child(game)

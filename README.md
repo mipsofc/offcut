@@ -6,7 +6,7 @@ Offcut is a physics-based building game for one to four players. Cut timber, pou
 
 ## Online co-op for up to four players
 
-Use the same build on all PCs. Open a workshop, press Esc and choose Host for friends > Host online (beta). Wait for the server menu, select Copy join code, share it privately and Resume. Friends choose Join friend and paste the entire code. Stop hosting closes the tunnel. A fresh session creates a different code.
+Use the same build on all PCs. Version 0.1.2 adds animated workshop avatars and changes the movement messages, so every player needs to update together. Open a workshop, press Esc and choose Host for friends > Host online (beta). Wait for the server menu, select Copy join code, share it privately and Resume. Friends choose Join friend and paste the entire code. Stop hosting closes the tunnel. A fresh session creates a different code.
 
 Host online uses Windows OpenSSH to create a temporary localhost.run tunnel. Allow up to 30 seconds. If that fails, choose Cloudflare backup and allow up to 150 seconds. Both services forward connections to a local WebSocket server. Only share the code with trusted players.
 

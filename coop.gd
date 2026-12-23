@@ -28,7 +28,7 @@ var nonce = PackedByteArray()
 var epoch = -1
 var baseline = {}
 var elapsed = 0.0
-var avatar = Node3D.new()
+const Avatar = preload("res://avatar.gd")
 
 var proxy
 var tool
@@ -37,22 +37,6 @@ var tool
 
 func _ready():
 	process_mode = PROCESS_MODE_ALWAYS
-	avatar.hide()
-	for head in [false,true]:
-		var part = MeshInstance3D.new()
-		var box = BoxMesh.new()
-		box.size = Vector3(.45,.4,.46) if head else Vector3(.54,1.4,.38)
-		part.mesh = box
-		part.position.y = 1.6 if head else .7
-		part.material_override = world.paint(Color("ffbb40") if head else Color("298694"))
-		avatar.add_child(part)
-	var visor = MeshInstance3D.new()
-	visor.mesh = BoxMesh.new()
-	visor.mesh.size = Vector3(.38,.13,.08)
-	visor.position = Vector3(0,1.62,-.23)
-	visor.material_override = world.paint(Color("183040"))
-	avatar.add_child(visor)
-	add_child(avatar)
 	multiplayer.auth_callback = authenticate
 	multiplayer.auth_timeout = 25.0
 	multiplayer.peer_authenticating.connect(begin_auth)
@@ -287,7 +271,6 @@ func stop():
 	for id in avatars.keys():
 		departed(id)
 	epoch = -1
-	avatar.hide()
 	baseline.clear()
 	multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
@@ -361,7 +344,7 @@ func departed(id):
 		game.build.say(player_name(id)+" left")
 
 func connected(id):
-	var model = avatar.duplicate()
+	var model = Avatar.new()
 	add_child(model)
 	avatars[id] = model
 	var label = Label3D.new()
@@ -415,12 +398,14 @@ func _process(dt):
 		return
 	for id in destinations:
 		var model = avatars[id]
-		model.position = model.position.lerp(destinations[id],1-exp(-18*dt))
+		var delta_pos = (destinations[id]-model.position)*(1-exp(-18*dt))
+		model.position += delta_pos
+		model.animate(delta_pos,dt)
 	elapsed += dt
 	if elapsed<.05:
 		return
 	elapsed = 0
-	location.rpc(game.player.position,game.player.rotation.y)
+	location.rpc(game.player.position,game.player.rotation.y,game.player.is_on_floor() and not game.player.flying)
 	if not hosting:
 		return
 	if epoch!=world.edits:
@@ -436,7 +421,7 @@ func _process(dt):
 	motion.rpc(epoch,changes)
 
 @rpc("any_peer","call_remote","unreliable_ordered",1)
-func location(pos:Vector3,yaw:float):
+func location(pos:Vector3,yaw:float,grounded:bool):
 	var id = multiplayer.get_remote_sender_id()
 	if not avatars.has(id) or not pos.is_finite() or not is_finite(yaw):
 		return
@@ -444,6 +429,7 @@ func location(pos:Vector3,yaw:float):
 	var model = avatars[id]
 	if not model.visible:
 		model.position = pos
+	model.grounded = grounded
 	model.rotation.y = yaw
 	model.show()
 

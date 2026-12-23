@@ -23,6 +23,8 @@ func run():
 		net.code = "0123456789abcdef01234567"
 	else:
 		game.menu.connect_friend(invite if mode!="wrong" else invite.left(8)+"A".repeat(14))
+	var saw_walk = false
+	var saw_stop = false
 	var sent = false
 	var checked = false
 	var ticks = 0
@@ -35,6 +37,8 @@ func run():
 		if mode=="host":
 			if net.roles.size()==2 and not sent:
 				ticks += 1
+				if ticks<=24:
+					game.player.position.z -= .075
 				if ticks==45:
 					if world.data.size()!=1:
 						break
@@ -67,6 +71,12 @@ func run():
 					quit(0)
 					return
 		elif mode=="client":
+			if net.avatars.has(1):
+				var host = net.avatars[1]
+				if host.visible and absf(host.legs[0].rotation.x)>.2 and host.grounded:
+					saw_walk = true
+				if saw_walk and host.velocity.length()<.15:
+					saw_stop = true
 			if net.guest and net.avatars.size()==2 and world.data.size()==1 and world.bodies[1].position.y<.3:
 				game.player.cam.rotation.x = -.65
 				if not checked:
@@ -85,7 +95,11 @@ func run():
 				game.menu.connect_friend(invite)
 				ticks = -1
 			elif ticks<0 and not net.guest and world.data.is_empty():
-				print("Ban rejected rejoin")
+				if not saw_stop:
+					print("Missing remote walk or stop")
+					quit(1)
+					return
+				print("Observed host walking and stopping. Ban rejected rejoin")
 				quit(0)
 				return
 	print("Timeout ",mode," ",world.data.size()," ",net.roles," ",net.avatars.size()," ",game.build.note)
